@@ -1,0 +1,60 @@
+# id	python	rust	reason	yaml (literal \n for newline)
+empty-list	OK:	OK:	An explicit empty list is valid.	[]\n
+normalization-and-order	OK:  Kitchen  @010A;Éclairage@ABCD;Last@FFFF;Zero@0000	OK:  Kitchen  @010A;Éclairage@ABCD;Last@FFFF;Zero@0000	Preserve names and order; uppercase ASCII addresses.	- name: '  Kitchen  '\n  address: '010a'\n- name: Éclairage\n  address: aBcD\n- name: Last\n  address: ffff\n- name: Zero\n  address: '0000'\n
+explicit-string	OK:null@0107	OK:null@0107	Explicit standard string tags override implicit typing.	!!seq [!!map {name: !!str null, address: !!str 0107}]\n
+merge-inline	OK:Lamp@010A	OK:Lamp@010A	One inline merge supplies required fields.	- <<: {name: Lamp, address: '010a'}\n
+merge-sequence-precedence	OK:First@010A	OK:First@010A	Earlier mapping in a merge sequence wins; 6.0.4 reversed precedence.	- <<: [{name: First, address: '010a'}, {name: Second, address: '020b'}]\n
+merge-explicit-before	OK:Explicit@010A	OK:Explicit@010A	Explicit keys override merged defaults even before the merge.	- name: Explicit\n  <<: {name: Default, address: '010a'}\n
+merge-explicit-after	OK:Explicit@020B	OK:Explicit@020B	Explicit keys override merged defaults after the merge.	- <<: {name: Default, address: '010a'}\n  name: Explicit\n  address: '020b'\n
+merge-nested-reused	OK:First@0100;Base@0101;Base@0102	OK:First@0100;Base@0101;Base@0102	Nested defaults and multiple alias replays remain independent.	- <<: &outer {<<: &inner {name: Base, address: '0100'}}\n  name: First\n- <<: *outer\n  address: '0101'\n- <<: *inner\n  address: '0102'\n
+merge-sequence-aliases	OK:First@0107;Second@0108;First@0109	OK:First@0107;Second@0108;First@0109	Conflicting anchored merge sources still prefer the first; explicit address wins.	- <<: &a {name: First, address: '0107'}\n- <<: &b {name: Second, address: '0108'}\n- <<: [*a, *b]\n  address: '0109'\n
+merge-precedence-detects-address-collision	ERR	ERR	Preferred merge address collides with an earlier light; choosing the wrong default must not bypass uniqueness.	- name: Prior\n  address: '0100'\n- <<: [{name: First, address: '0100'}, {name: Second, address: '0101'}]\n
+repeated-merge-key	OK:Later@020B	OK:Earlier@010A	Non-portable repeated merge key: PyYAML 6.0.5 selects final merge; Saphyr expands batches in source order.	- <<: {name: Earlier, address: '010a'}\n  <<: {name: Later, address: '020b'}\n
+quoted-merge-key	OK:Lamp@0100	OK:Lamp@0100	Quoted << is an ordinary extra field, not a merge.	- name: Lamp\n  address: '0100'\n  '<<': {name: Wrong, address: '0200'}\n
+merge-nonmapping	ERR	ERR	A scalar is not a valid merge source.	- name: Lamp\n  address: '0100'\n  <<: 42\n
+merge-invalid-sequence-member	ERR	ERR	Every merge sequence element must be a mapping.	- name: Lamp\n  address: '0100'\n  <<: [{room: Kitchen}, 42]\n
+merge-duplicate-address	ERR	ERR	Merged addresses must still be unique case-insensitively.	- <<: &a {name: Lamp, address: 'abcd'}\n- <<: *a\n  address: 'ABCD'\n
+alias-scalar	OK:Lamp@010A;Lamp@010B	OK:Lamp@010A;Lamp@010B	Alias of a string name; retain distinct mixed-case addresses.	- name: &n Lamp\n  address: &a '010a'\n- name: *n\n  address: '010b'\n
+alias-address-from-extra	OK:Lamp@010A	OK:Lamp@010A	Alias carries string type from a metadata field.	- name: Lamp\n  metadata: &a '010a'\n  address: *a\n
+alias-duplicate-address	ERR	ERR	A scalar alias cannot bypass the duplicate-address check.	- name: First\n  address: &a '010a'\n- name: Second\n  address: *a\n
+alias-mapping-duplicate	ERR	ERR	Aliasing an entire light must not create another endpoint.	- &lamp {name: Lamp, address: '0100'}\n- *lamp\n
+alias-undefined	ERR	ERR	Missing alias must reject the entire document.	- name: Lamp\n  address: *undefined\n
+alias-numeric	ERR	ERR	A numeric alias must not be coerced into an address.	- name: Lamp\n  metadata: &number 0100\n  address: *number\n
+duplicate-mapping-key	OK:Later@0107	OK:Later@0107	Ordinary duplicate mapping keys keep the last valid value.	- name: Earlier\n  name: Later\n  address: '0100'\n  address: '0107'\n
+duplicate-shadowed-numeric	OK:Lamp@0100	ERR	Python validates the constructed map; Rust's streaming String visitor rejects the earlier numeric value.	- name: 42\n  name: Lamp\n  address: '0100'\n
+duplicate-address-case	ERR	ERR	Ordinary address collisions are not duplicate mapping keys.	- name: A\n  address: 'abcd'\n- name: B\n  address: 'ABCD'\n
+duplicate-name	OK:Lamp@0100;Lamp@0101	OK:Lamp@0100;Lamp@0101	Names need not be unique if addresses differ.	- name: Lamp\n  address: '0100'\n- name: Lamp\n  address: '0101'\n
+unquoted-octal	ERR	ERR	Digit-only legacy-octal spelling is not an address string.	- name: Lamp\n  address: 0107\n
+unquoted-invalid-octal	OK:Lamp@0899	ERR	PyYAML leaves invalid octal as text; Rust deliberately uses decimal inference.	- name: Lamp\n  address: 0899\n
+unquoted-uppercase-binary	OK:Lamp@0B10	ERR	PyYAML leaves uppercase binary radix as text; Rust rejects it as numeric.	- name: Lamp\n  address: 0B10\n
+unquoted-binary	ERR	ERR	A binary numeral is not a hexadecimal address string.	- name: Lamp\n  address: 0b10\n
+quoted-numeric-addresses	OK:Lamp@0B10;Other@0899	OK:Lamp@0B10;Other@0899	Quoting ambiguous four-character hexadecimal strings preserves their literal bytes.	- name: Lamp\n  address: '0b10'\n- name: Other\n  address: '0899'\n
+unquoted-float	ERR	ERR	A float is not a name string.	- name: 1.25\n  address: '0100'\n
+unquoted-exponent	OK:1e999@0100	ERR	PyYAML implicit resolver leaves this exponent as text; Rust treats it as numeric.	- name: 1e999\n  address: '0100'\n
+single-letter-boolean	OK:n@0100	ERR	PyYAML does not resolve n as boolean; Rust's non-strict YAML 1.1 mode does.	- name: n\n  address: '0100'\n
+legacy-boolean	ERR	ERR	Both reject unquoted ON as a name.	- name: ON\n  address: '0100'\n
+quoted-legacy-boolean	OK:ON@0100	OK:ON@0100	Quoting keeps the name as a string.	- name: 'ON'\n  address: '0100'\n
+numeric-address	ERR	ERR	Decimal address must not be coerced from an integer.	- name: Lamp\n  address: 1234\n
+address-whitespace	ERR	ERR	Do not trim address text.	- name: Lamp\n  address: ' 100'\n
+address-unicode	ERR	ERR	Full-width digits are not ASCII hexadecimal.	- name: Lamp\n  address: '１２３４'\n
+address-prefix	ERR	ERR	No radix prefix or sign in the actual address.	- name: Lamp\n  address: '0x10'\n
+address-length	ERR	ERR	A malformed three-character address is not padded.	- name: Lamp\n  address: '100'\n
+blank-name	ERR	ERR	Whitespace-only names are invalid.	- name: '  '\n  address: '0100'\n
+missing-address	ERR	ERR	Required address cannot be omitted.	- name: Lamp\n
+null-name	ERR	ERR	Implicit null is not a name.	- name: null\n  address: '0100'\n
+empty-document	ERR	ERR	No document is not an empty light list.	# only a comment\n
+mapping-root	ERR	ERR	Root must be a sequence, not a mapping.	name: Lamp\naddress: '0100'\n
+scalar-entry	ERR	ERR	Every sequence element must be a mapping.	- Lamp\n
+invalid-document	ERR	ERR	Malformed YAML fails closed.	- name: [\n
+multiple-documents	ERR	ERR	Do not accept a valid prefix of a multi-document stream.	---\n- name: Lamp\n  address: '0100'\n---\n[]\n
+bad-then-valid-document	ERR	ERR	Never recover from a malformed first document and accept a later valid one.	---\n- name: [\n---\n- name: Lamp\n  address: '0100'\n
+valid-then-bad-document	ERR	ERR	A valid first document followed by malformed YAML is still invalid.	---\n- name: Lamp\n  address: '0100'\n---\n- name: [\n
+unsupported-tag	ERR	ERR	Reject unknown application tags even in ignored metadata.	- name: Lamp\n  address: '0100'\n  metadata: !unknown ignored\n
+include-tag	ERR	ERR	Do not resolve local external includes.	- name: Lamp\n  address: '0100'\n  metadata: !include missing.yaml\n
+python-object-tag	ERR	ERR	Inert unsupported tag; no function call or external payload.	- name: !!python/object:regression.Nonexistent Lamp\n  address: '0100'\n
+nonstring-extra-key	OK:Lamp@0100	ERR	Python preserves extra mapping entries; Rust requires string mapping keys.	- name: Lamp\n  address: '0100'\n  42: ignored\n
+extra-fields	OK:Lamp@0100	OK:Lamp@0100	Ordinary string-key metadata does not alter light identity.	- name: Lamp\n  address: '0100'\n  metadata: {floor: 1}\n  enabled: true\n
+duplicate-last-invalid	ERR	ERR	A later invalid mapping value must not restore an earlier valid address.	- name: Lamp\n  address: '0100'\n  address: 'ZZZZ'\n
+merge-invalid-address	ERR	ERR	A merged invalid address must still fail validation.	- <<: {name: Lamp, address: 'GGGG'}\n
+root-tag-then-valid	ERR	ERR	A rejected root tag must not permit recovery to the next valid document.	---\n!unknown [{name: Lamp, address: '0100'}]\n---\n[]\n
+root-include-then-valid	ERR	ERR	An unresolved root include must not permit recovery to a later document.	---\n!include missing.yaml\n---\n[]\n
